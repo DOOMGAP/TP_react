@@ -1,0 +1,495 @@
+TP FINAL — MÉDIATHÈQUE
+Réponses aux questions et expérimentations
+
+Document de synthèse associé à l’application. Les commandes de validation indiquées
+à la fin ont été exécutées. Les expérimentations E nécessitant des modifications
+temporaires, les DevTools ou un audit Lighthouse sont des résultats attendus déduits
+du code et des outils utilisés ; ils ne sont pas présentés comme des observations
+effectuées une par une dans le navigateur.
+
+Dépôt Git accessible : à renseigner après création/publication du dépôt distant. Aucun
+remote Git ni accès de publication n’était fourni dans l’espace de travail.
+
+
+ÉTAPE 0 — PROJET
+
+E0.1. Avec une affectation incompatible, TypeScript signale l’erreur à
+« typecheck ». Le build demandé exécute d’abord tsc -b ; le && empêche donc Vite de
+construire tant que cette étape échoue. La page déjà servie par Vite peut toutefois
+rester visible, car Vite transpile sans effectuer cette vérification de types.
+E0.2. Une variable sans préfixe VITE_ n’est pas exposée dans import.meta.env. Le
+changement n’est visible qu’après redémarrage du serveur Vite, qui recharge .env ;
+API_URL reste ensuite indéfini côté client. Remettre VITE_API_URL=/api.
+E0.3. Avec strictPort, le second serveur ne peut pas prendre le port 5173 occupé et
+signale l’erreur de port/adresse déjà utilisée. Sans strictPort, Vite choisit le
+prochain port libre, généralement 5174.
+E0.4. GET /users renvoie 403 ; le proxy /api/users relaie la même interdiction de
+l’API. POST /api/login avec les identifiants de Léa renvoie son profil public sans
+mot de passe.
+E0.5. Le délai s’observe dans les DevTools, onglet Réseau, détail de la requête
+(Timing/Duration). La réponse reste identique, mais arrive environ deux secondes
+plus tard.
+
+Q0.1. Le proxy évite les problèmes de CORS en donnant au navigateur une origine
+unique et masque l’adresse interne du serveur API en développement. En production,
+il faut configurer une URL d’API accessible ou un reverse proxy/CORS adapté.
+Q0.2. Vite résout les imports au runtime/build ; TypeScript résout les mêmes chemins
+pour diagnostics et types. Sans l’alias dans l’un des deux, l’éditeur ou le build
+ne résout pas @, même si l’autre outil le comprend.
+Q0.3. React et Zod sont nécessaires à l’exécution : dependencies. json-server,
+Tailwind, Vite, TypeScript, les linters et outils de test servent à développer ou
+construire : devDependencies. Le critère est la nécessité après déploiement.
+Q0.4. tsc -b vérifie les types avant Vite. vite build seul transpile le TypeScript
+mais ne garantit pas l’absence d’erreurs de type. Dans E0.1, le typecheck échoue
+avant que Vite ne soit lancé.
+Q0.5. Ne pas mettre de secret dans une variable VITE_* : elle est incorporée au
+bundle et lisible dans le navigateur. Les clés privées doivent rester côté serveur.
+
+
+ÉTAPE 1 — DOMAINE ET VALIDATION
+
+E1.1. L’ajout de « poesie » fait signaler l’entrée manquante dans GENRE_LABELS,
+typée avec satisfies Record<Genre, string>. Retirer la valeur rétablit le contrôle.
+E1.2. Avec erasableSyntaxOnly, l’enum déclenche TS1294 : cette syntaxe émet du
+JavaScript et n’est pas effaçable comme un type. Une union dérivée d’un tuple as
+const est appropriée.
+E1.3. Sans as const, GENRES devient un tableau de string et Genre devient string.
+Les accès indexés comme GENRE_LABELS[genre] ne sont plus sûrs ; les fonctions
+attendant un Genre perdent aussi la vérification des valeurs.
+E1.4. Le champ year du livre n°2 corrompu est une chaîne, pas un nombre. Zod refuse
+donc sa valeur et affiche le message personnalisé « Année obligatoire ».
+E1.5. À Paris, 00 h 30 le 1er janvier correspond à 23 h 30 UTC la veille.
+toISOString().slice(0, 10) renvoie 2025-12-31 ; il faut sérialiser les composantes
+locales pour obtenir 2026-01-01.
+E1.6. parse({}) lève une ZodError. safeParse({}) ne lève pas : il renvoie un objet
+success:false avec l’erreur. parse convient quand l’échec doit interrompre le flux ;
+safeParse est utile pour traiter explicitement une donnée utilisateur ou externe.
+
+Q1.1. Book est inféré avec z.infer<typeof BookSchema>. Les règles qui décrivent la
+donnée servent ainsi à la validation runtime et au type statique, sans recopier un
+type et un prédicat de validation séparés.
+Q1.2. BookInputSchema décrit ce que l’utilisateur peut envoyer ; BookSchema ajoute
+les champs attribués par l’API. Le formulaire ne doit jamais envoyer id,
+borrowedBy ou dueDate.
+Q1.3. JSON ne transporte pas les objets Date. Une chaîne ISO est sérialisable,
+portable et non ambiguë ; le client la convertit/affiche selon ses besoins.
+Q1.4. Instancier Intl une seule fois évite de reconstruire les formateurs à chaque
+appel. timeZone UTC empêche un décalage de jour lors de l’affichage des dates API
+qui représentent un jour civil, pas un instant local.
+Q1.5. Record<string, string> accepte n’importe quelle clé et ne détecte donc pas
+l’absence d’un genre. On perd aussi les clés précises, l’autocomplétion et la
+vérification d’indexation liées à Genre.
+
+
+ÉTAPE 2 — COMPOSANTS ET LISTES
+
+E2.1. React signale une clé manquante dans la console ; le lint React signale
+normalement la clé JSX manquante.
+E2.2. [].length vaut 0 et l’expression 0 && <BookGrid ...> produit le texte « 0 »
+dans le DOM. Il vaut mieux tester explicitement length > 0 ou utiliser un ternaire.
+E2.3. L’expression mute l’objet reçu pendant le rendu, ce qui viole la pureté du
+rendu et accumule les astérisques lors des rendus suivants. En développement,
+StrictMode peut invoquer le rendu supplémentairement et rendre le problème plus
+visible.
+E2.4. En JSX, une balise minuscule est traitée comme un élément intrinsèque, pas
+comme un composant React. TypeScript signale l’élément inconnu ; en JavaScript, le
+navigateur tenterait d’afficher une balise HTML inconnue au lieu d’appeler le
+composant.
+E2.5. Sans enfant, children vaut undefined : Panel affiche toujours son titre, puis
+aucun contenu. C’est acceptable si le composant n’exige pas de contenu.
+
+Q2.1. Il y a six instances de BookCard, une par livre. BookGrid, Panel et les
+composants de filtre sont aussi des composants ; chacun produit des éléments DOM
+(article, h2, boutons, liens, etc.). Le nombre d’éléments DOM est différent du
+nombre de composants.
+Q2.2. Pick limite Availability aux seules propriétés qu’elle utilise, borrowedBy et
+dueDate. Un objet minimal avec ces deux propriétés peut donc être passé sans
+fabriquer un Book complet.
+Q2.3. book.id identifie le livre de façon stable même si le filtre ou le tri change.
+Un index identifie une position : React pourrait réutiliser l’état local de la
+mauvaise carte après le réordonnancement.
+Q2.4. sm:grid-cols-2 applique deux colonnes à partir du breakpoint sm ; lg:grid-cols-4
+en applique quatre à partir de lg. En dessous, la grille reste sur une colonne.
+
+
+ÉTAPE 3 — ÉTAT ET VALEURS DÉRIVÉES
+
+E3.1. Une variable locale est recréée à chaque rendu ; le clic ne déclenche pas de
+rendu React. L’ouverture n’est donc pas mémorisée et l’interface ne se met pas à
+jour.
+E3.2. Le log lit l’ancienne valeur de filters : setState programme un nouveau rendu,
+il ne modifie pas immédiatement la variable capturée par le handler.
+E3.3. Avec l’index comme key, l’état reste associé à la position après tri. La carte
+qui occupe l’ancienne première position paraît ouverte, même si ce n’est plus le
+même livre.
+E3.4. Stocker une liste calculable dans un state et la resynchroniser par effet
+provoque un rendu supplémentaire et crée une source de vérité redondante. Le lint
+signale notamment la mise à jour d’état dans un effet ; le filtrage peut être calculé
+pendant le rendu.
+E3.5. Appeler BookCard comme une fonction supprime son identité de composant et
+place ses hooks dans la séquence de hooks de BookGrid. Quand le nombre de cartes
+change, React peut signaler un nombre de hooks différent ; les cartes ne sont plus
+réconciliées comme composants distincts.
+E3.6. Avec le plugin, le React Compiler peut mémoriser automatiquement les composants
+et DevTools affiche le badge Memo. Sans lui, ce badge de compilation disparaît.
+
+Q3.1. Les filtres déterminent à la fois les champs et la liste affichée. Ils doivent
+vivre au niveau commun qui lit ces valeurs ; si CatalogFilters les possédait, le
+parent ne pourrait pas calculer les résultats.
+Q3.2. showDetails ne concerne qu’une seule carte. Le garder dans BookCard évite de
+faire rerendre toute l’application pour ouvrir une carte.
+Q3.3. La mise à jour fonctionnelle fusionne les changements avec l’état le plus
+récent, même si plusieurs mises à jour sont regroupées. La forme utilisant filters
+capturé peut écraser une mise à jour concurrente avec une valeur périmée.
+Q3.4. « as Genre » ne valide rien à l’exécution. Une valeur inconnue serait acceptée
+par le compilateur puis produirait un filtre incohérent ; parseGenre la remplace par
+un choix autorisé.
+
+
+ÉTAPE 4 — CHARGEMENT MANUEL
+
+E4.1. En développement StrictMode peut déclencher deux exécutions de l’effet au
+montage ; le nettoyage ignore la réponse de la première. Ce n’est pas un doublon
+fonctionnel visible, et ignore protège aussi contre les réponses arrivant dans le
+mauvais ordre.
+E4.2. useEffect attend une fonction qui retourne éventuellement une fonction de
+nettoyage, pas une Promise. Une fonction async retourne toujours une Promise ; le
+travail async doit être appelé depuis l’effet.
+E4.3. Sans ignore, une réponse lente d’un ancien genre peut remplacer les résultats
+du genre sélectionné en dernier. Avec le drapeau, seule la requête encore pertinente
+met à jour l’état.
+E4.4. /bookz renvoie une réponse HTTP d’erreur et l’écran affiche une erreur de
+chargement. Sans le test response.ok, le client tenterait de valider le corps
+d’erreur comme un tableau de livres et perdrait le vrai statut HTTP.
+E4.5. L’API corrompue renvoie des objets refusés par BookSchema. L’écran présente
+l’erreur de chargement, la console contient les détails Zod ; check-db.ts fournit
+les mêmes problèmes de forme avant le lancement.
+E4.6. Le lint signale une dépendance manquante. Sans genre dans les dépendances,
+l’effet ne suit plus le genre sélectionné et peut afficher les résultats précédents.
+
+Q4.1. L’union discriminée rend impossible un état incohérent comme « loading et
+success avec une erreur en même temps ». Le discriminateur status identifie un seul
+état et les données associées.
+Q4.2. Le lint évite une mise à jour d’état synchrone dans l’effet : elle ajoute un
+rendu après celui qui déclenche l’effet. On peut dériver le chargement de l’état de
+la requête plutôt que le réinitialiser manuellement.
+Q4.3. Un hook manuel ne réutilise pas les résultats par genre et n’offre pas
+nativement cache, déduplication, politiques de retry, invalidation, annulation
+coordonnée ou refetch au focus. Il doit implémenter lui-même ces comportements.
+Q4.4. Le statut permet de distinguer 401/404/409/500 ; le code métier sert à afficher
+les messages ISBN déjà pris, livre déjà emprunté ou limite d’emprunts atteinte.
+
+
+ÉTAPE 5 — TANSTACK QUERY
+
+E5.1. Sans le genre dans la clé, toutes les requêtes partagent la même entrée de
+cache. Changer de genre peut garder la liste précédente sans lancer la requête
+attendue ; une seule entrée apparaît dans DevTools.
+E5.2. Par défaut, Query réessaie plusieurs fois une requête échouée (trois retries
+côté navigateur, en plus de la tentative initiale) avec un délai croissant.
+retry/retryDelay modifient ce comportement.
+E5.3. Sans staleTime configuré, la donnée redevient stale aussitôt. Au retour sur sf,
+la donnée en cache apparaît sans état pending, mais un refetch en arrière-plan peut
+partir ; DevTools indique stale/fetching.
+E5.4. Une query stale peut être revalidée au retour sur l’onglet. Avec staleTime de
+10 secondes, une donnée fraîche n’est pas rechargée pendant cette fenêtre.
+E5.5. Au chargement initial, le catalogue et BookTotal demandent tous deux « tous » :
+la clé identique permet de partager la requête. Si un autre genre est actif, la
+liste de ce genre et la liste totale ont des clés différentes et deux requêtes
+peuvent partir.
+E5.6. Le problème de réponses désordonnées disparaît : chaque genre a sa propre clé
+et Query associe chaque réponse à la bonne donnée.
+
+Q5.1. Query remplace l’union, le drapeau ignore et le compteur de tentatives par son
+cache, ses états de requête, sa gestion des refetch et ses options de retry.
+Q5.2. isPending signifie qu’aucune donnée n’est encore disponible ; isFetching
+signifie qu’une requête est en cours, y compris un rafraîchissement avec données.
+Au retour sur sf avec cache, pending est faux ; fetching dépend de la fraîcheur.
+Q5.3. staleTime détermine combien de temps une donnée reste fraîche ; gcTime combien
+de temps une donnée inactive reste en cache. Un long staleTime convient mal au stock
+ou à la disponibilité, qui peuvent changer rapidement.
+Q5.4. La factory centralise les clés et fonctions, évite les écarts entre écrans et
+permet de partager options, préchargement, invalidation et typage.
+
+
+ÉTAPE 6 — ROUTEUR
+
+E6.1. Un <a href> recharge le document entier. Le cache Query en mémoire et ses
+entrées DevTools sont recréés.
+E6.2. Sans Outlet, les routes enfants ne sont pas rendues ; l’en-tête demeure mais
+la zone de contenu est vide.
+E6.3. Le paramètre de route est potentiellement absent : son type est string ou
+undefined. Le routeur ne peut pas garantir qu’une URL externe contient toujours une
+valeur.
+E6.4. Au début, le lien retour vers /catalogue perd le filtre. Le bouton précédent,
+lui, peut revenir à l’URL filtrée précédente. L’étape 7 rend les filtres explicites
+dans l’URL et permet de préserver la recherche sur le lien retour.
+E6.5. Si le détail est en cache, la fiche s’ouvre sans écran de chargement ; une
+revalidation peut avoir lieu en arrière-plan si la donnée est stale.
+
+Q6.1. / est le parent RootLayout qui affiche l’en-tête et Outlet ; son enfant
+catalogue/:bookId sélectionne BookPage et charge le livre.
+Q6.2. Le routeur conserve l’historique, les états de navigation et les loaders.
+Le créer une seule fois évite de les réinitialiser à chaque rendu.
+Q6.3. Link navigue côté client ; NavLink fournit en plus l’état actif. useNavigate
+permet une navigation impérative après une action, par exemple après connexion.
+Q6.4. replace remplace l’entrée actuelle de l’historique au lieu d’en ajouter une.
+Sans cela, précédent pourrait ramener à /, qui redirigerait aussitôt vers catalogue.
+
+
+ÉTAPE 7 — URL ET PAGINATION
+
+E7.1. L’URL partagée restaure les mêmes filtres ; le lien vers la fiche et le lien
+retour doivent conserver la query string pour retrouver la sélection.
+E7.2. Avec catch, les paramètres invalides reprennent leurs valeurs par défaut.
+Sans catch, la validation échoue et RouteError affiche l’erreur plutôt que le
+catalogue normal.
+E7.3. replace:true garde une entrée d’historique propre pendant la saisie ; précédent
+revient à l’écran précédent. Avec replace:false, chaque frappe crée une entrée et
+précédent efface les lettres une par une. replace est préférable pour une recherche.
+E7.4. placeholderData conserve visuellement les anciens résultats en transparence
+pendant le chargement de la nouvelle page. Sans elle, l’ancienne liste disparaît et
+un chargement remplace momentanément le contenu.
+E7.5. Si filters disparaît de la clé, plusieurs URL utilisent le même cache. Le
+catalogue peut alors afficher les résultats d’un autre filtre ; les paramètres URL
+ne correspondent plus aux données.
+E7.6. Une requête part à chaque caractère. La dernière recherche complète est
+généralement utile ; les requêtes intermédiaires sont gaspillées. Un debounce de
+300 ms réduit les appels.
+
+Q7.1. Une URL peut être saisie, partagée, ancienne ou modifiée manuellement. Zod
+garantit que l’application gère aussi les valeurs invalides et ne suppose pas que
+ses propres liens sont la seule source.
+Q7.2. Une nouvelle combinaison filtre/tri peut avoir moins de pages. Revenir à la
+page 1 évite une page dépassée vide.
+Q7.3. Le filtrage client est immédiat et évite des requêtes sur une petite liste ;
+le serveur réduit le transfert et la mémoire avec une grande base. Il n’existe pas
+de seuil universel : réseau, taille des enregistrements et appareil comptent.
+Q7.4. useSuspenseQuery suspendrait la zone à chaque clé de recherche nouvelle. Sans
+conservation des résultats précédents, chaque frappe peut remplacer la liste par
+l’état de Suspense. useQuery avec placeholderData garde l’interface stable.
+
+
+ÉTAPE 8 — FEATURES
+
+E8.1. Le linter refuse shared/ qui importe une feature : shared doit rester générique
+et indépendant.
+E8.2. Les imports d’une autre feature par un chemin interne sont refusés ; on expose
+bookQueries par features/books/index.ts et on importe ce point d’entrée public.
+E8.3. L’alias vers un chemin interne de la même feature est refusé pour préserver des
+imports relatifs à l’intérieur de la feature et limiter le couplage aux contrats
+publics entre features.
+
+Q8.1. Un découpage par feature regroupe API, composants, routes et logique métier.
+On peut retirer une fonctionnalité sans chercher ses morceaux dans plusieurs
+dossiers techniques globaux.
+Q8.2. Si shared dépend des features, il n’est plus partageable sans importer toute
+l’application et risque des cycles. La dépendance doit aller des features vers
+shared, pas l’inverse.
+Q8.3. index.ts est la frontière publique ; les autres modules importent le contrat
+exporté et le linter interdit les imports internes d’une autre feature.
+
+
+ÉTAPE 9 — LOADER ET SUSPENSE
+
+E9.1. Le loader démarre avant la validation de la navigation. Avec un délai API,
+l’ancienne page reste pendant que l’indicateur de navigation apparaît ; après le
+loader, le détail utilise le cache. Une requête commencée après le rendu de la
+fiche peut produire un état de chargement dans la page.
+E9.2. Le survol précharge la fiche. Un clic proche réutilise la même requête/cache.
+Après 20 secondes, la donnée est stale selon staleTime ; un nouveau préchargement
+peut demander une mise à jour.
+E9.3. boom est capturé par l’errorElement de la route sans path et ErrorView s’affiche
+sous le layout. En retirant cette frontière, l’erreur remonte au parent ; la
+frontière du route racine peut remplacer aussi l’en-tête.
+E9.4. La page fonctionne encore : useSuspenseQuery déclenche le chargement et
+Suspense affiche le spinner. Sans loader, la navigation ne peut plus attendre ni
+préparer la donnée avant le rendu de la route.
+
+Q9.1. useEffect démarre après un premier rendu ; useQuery démarre pendant le rendu
+du composant ; un loader démarre pendant la navigation, avant que la route cible
+soit rendue.
+Q9.2. Le loader met la donnée dans le cache partagé. La fiche et les mutations
+utilisent alors la même source ; une invalidation après emprunt met à jour le détail.
+Q9.3. useSuspenseQuery ne rend le composant qu’après disponibilité de la donnée.
+L’attente est gérée par Suspense et data est donc définie dans le rendu.
+Q9.4. Le catalogue change souvent de query key lors de la saisie et bénéficie de
+placeholderData ; le garder non bloquant est plus fluide. Le détail est une
+navigation identifiable, préchargeable et protégée par loader/error boundary.
+
+
+ÉTAPE 10 — SESSION ET THÈME
+
+E10.1. Zustand v5 exige un snapshot stable. Un sélecteur qui crée un objet neuf à
+chaque lecture peut déclencher une boucle ou l’erreur de snapshot ; useShallow
+réutilise l’objet si ses propriétés sont égales.
+E10.2. Le localStorage contient l’objet persisté avec l’utilisateur et son rôle.
+Remplacer member par admin peut modifier l’interface, car le navigateur est
+modifiable. Le serveur réel doit vérifier rôle et permissions sur chaque requête ;
+le client n’est jamais une autorité.
+E10.3. role=superadmin ne satisfait pas UserSchema ; merge ignore l’objet invalide et
+garde l’état initial (aucun utilisateur). La validation Zod du store en est
+responsable.
+E10.4. Sans defaultValue={state.email}, la réponse d’échec met à jour l’état React
+mais ne restaure pas l’adresse dans le champ non contrôlé ; l’e-mail saisi est perdu.
+E10.5. useFormStatus doit être appelé dans un composant enfant du formulaire. Dans
+LoginPage au niveau parent, il n’observe pas l’envoi et le libellé pending ne change
+pas correctement.
+E10.6. L’URL externe n’est pas un chemin interne commençant par une seule barre ;
+safeRedirect la remplace par /catalogue. Cela évite une redirection ouverte vers un
+site contrôlé par un tiers.
+
+Q10.1. La session et le thème sont des états globaux d’interface, partagés entre les
+routes et persistés. Zustand fournit sélecteurs et persistance ciblée sans introduire
+un provider/context applicatif supplémentaire.
+Q10.2. Tout script exécuté dans la même origine et l’utilisateur via DevTools peut
+modifier localStorage. La validation évite d’utiliser une forme invalide, mais ne
+rend pas les données authentiques.
+Q10.3. Un cookie Secure, HttpOnly et SameSite bien configuré protège le jeton contre
+la lecture par JavaScript, contrairement à localStorage. Il faut aussi prévenir les
+attaques CSRF selon le modèle d’authentification.
+Q10.4. La connexion est un formulaire simple avec état d’action, pending et erreur ;
+les Actions React 19 suffisent. Le formulaire d’administration a plusieurs champs,
+validation et erreurs par champ, ce qui justifie React Hook Form.
+Q10.5. Oui. L’effet synchronise le thème React avec une API externe au rendu,
+document.documentElement.classList. À l’inverse, la liste filtrée de E3.4 est une
+valeur dérivée qui devrait être calculée pendant le rendu.
+
+
+ÉTAPE 11 — EMPRUNTS ET MUTATIONS
+
+E11.1. Sans invalidation après succès, le détail, le compteur et la liste d’emprunts
+peuvent rester périmés et montrer le livre comme disponible. Ils ne seront corrigés
+qu’après un autre refetch/invalidation.
+E11.2. Si le serveur a déjà attribué Fondation, PATCH renvoie 409 already_borrowed et
+l’interface affiche « Quelqu’un vient d’emprunter ce livre. ». Sans invalidation sur
+erreur, la fiche peut encore paraître disponible. Avec invalidation en onSettled,
+le refetch montre l’état réel du serveur, même après l’échec.
+E11.3. Le retour retire la ligne immédiatement par mise à jour optimiste, même si le
+serveur attend deux secondes. Si l’API échoue, onError restaure la liste précédente ;
+le message indique l’échec.
+E11.4. Sans onError, aucune restauration n’a lieu. onSettled invalide, mais si l’API
+est arrêtée le refetch échoue aussi ; l’entrée optimiste reste absente.
+E11.5. splice modifie la même liste référencée par la photo previous. Le rollback
+réutilise alors une liste déjà modifiée. Le principe violé est l’immuabilité des
+données partagées.
+E11.6. Sans disabled, deux clics peuvent envoyer deux PATCH. Le premier réussit, le
+second peut recevoir already_borrowed ; l’utilisateur voit alors une erreur alors
+que le premier emprunt a abouti.
+
+Q11.1. Le nombre d’emprunts est une donnée serveur partagée et dérivée de la liste.
+TanStack Query la met en cache et l’invalide ; Zustand ne doit pas dupliquer cette
+donnée distante.
+Q11.2. ["books"] est le préfixe des listes, détails et emprunts. invalidateQueries
+marque toutes les entrées correspondantes ; celles qui ont des observateurs actifs
+sont rechargées immédiatement.
+Q11.3. L’emprunt doit respecter disponibilité et limite définies par le serveur ;
+optimiser le succès avant sa décision crée une impression de confirmation erronée.
+Le retour peut être retiré immédiatement puis restauré simplement si la requête
+échoue.
+Q11.4. cancelQueries évite qu’un refetch déjà en cours remplace le cache optimiste
+avec l’ancienne liste après le retrait.
+Q11.5. Le serveur reste source de vérité et expose des codes stables ; le client
+choisit le texte, la langue et le contexte d’affichage sans disperser les messages
+dans l’API.
+
+
+ÉTAPE 12 — ADMINISTRATION
+
+E12.1. Le champ HTML fournit une chaîne. Sans valueAsNumber, Zod reçoit une chaîne et
+rejette une année pourtant numérique avec une erreur de type ; comme dans E1.4,
+z.number n’effectue pas de coercition implicite.
+E12.2. Un ISBN existant mais valide passe le contrôle client et reçoit l’erreur
+serveur « Cet ISBN est déjà au catalogue ». Un chiffre de contrôle faux est rejeté
+par le client, avant le POST.
+E12.3. mutate ne renvoie pas une Promise attendue ; le handler continue et
+isSubmitting peut repasser à false avant la réponse. Des soumissions multiples
+deviennent possibles pendant la requête.
+E12.4. Les champs register sont non contrôlés : taper dans un champ ne rerend pas
+toute la page pour chaque caractère. La recherche met à jour l’URL et le catalogue,
+donc ses composants concernés rerendent.
+E12.5. L’ouverture admin charge le chunk JavaScript AdminPage séparé, visible dans
+Network. Une route rejetée par RequireAuth pour Léa ne rend pas le composant admin ;
+le chunk lazy n’est pas demandé par ce parcours.
+E12.6. Le label est associé à l’input via id/for, donc un clic donne le focus. Une
+erreur ajoute aria-invalid et aria-describedby vers le texte d’erreur, annoncé par
+les technologies d’assistance.
+
+Q12.1. La règle se modifie dans BookInputSchema ; BookSchema l’étend et le type
+inféré, le formulaire et les validations de réponse réutilisent cette règle.
+Q12.2. Le client peut être contourné et deux requêtes concurrentes peuvent passer
+une vérification locale. L’unicité doit être atomique et garantie par le serveur.
+Q12.3. useActionState convient à la connexion simple et expose son état de soumission.
+React Hook Form facilite le formulaire métier multi-champs, le resolver Zod et les
+erreurs individuelles du serveur.
+
+
+ÉTAPE 13 — STYLE ET COMPOSANTS
+
+E13.1. Radix rend le contenu dans un portal sous document.body. Le portail ne quitte
+pas l’arbre React logique : les contextes, dont QueryClientProvider, restent
+accessibles au formulaire.
+E13.2. Le Dialog modal piège le focus pendant l’ouverture ; Échap le ferme et le
+focus revient au bouton déclencheur.
+E13.3. Un parent avec overflow hidden et un contexte d’empilement peut couper ou
+recouvrir la fausse modale. createPortal sous body la sort de ces contraintes CSS.
+E13.4. cn fusionne les classes Tailwind conflictuelles et conserve px-4. Une simple
+concaténation garde px-2 et px-4 ; leur ordre dans l’attribut ne garantit pas la
+priorité CSS.
+E13.5. Une amélioration d’accessibilité a été apportée : les boutons ont un contour
+de focus clavier visible. L’audit Lighthouse interactif n’a pas été exécuté dans
+cette validation automatisée ; vérifier contrastes et navigation clavier lors de
+l’audit final.
+
+Q13.1. shadcn fournit du code modifiable et adaptable au projet ; l’inconvénient est
+qu’il faut maintenir les copies et répercuter soi-même les améliorations.
+Q13.2. Radix fournit des primitives headless accessibles et composables, à styliser.
+MUI fournit un système complet de composants et styles intégrés, plus rapide à
+utiliser mais moins neutre.
+Q13.3. Le CSS-in-JS runtime calcule/insère des styles pendant l’exécution et ajoute
+du travail au navigateur. Tailwind produit des classes utilitaires au build et
+n’impose pas de moteur de styles runtime.
+
+
+ÉTAPE 14 — TESTS
+
+E14.1. Le test du serveur 500 devient lent ou dépasse son timeout : Query réessaie
+plusieurs fois par défaut. retry:false supprime ces attentes non pertinentes dans
+les tests.
+E14.2. getByRole vérifie immédiatement et échoue avant la réponse réseau. findByRole
+attend l’apparition asynchrone de l’élément.
+E14.3. Le test qui filtre par genre détecte la liste ou le compte incorrect après
+changement. C’est une bonne valeur de test car il protège le lien entre URL, clé de
+cache et données affichées.
+E14.4. MSW signale une requête réseau non gérée. L’option onUnhandledFrame:"error"
+dans la version utilisée transforme ces requêtes accidentelles en erreurs.
+E14.5. Le test toIsoDate à 00 h 30 à Paris échoue si la conversion UTC renvoie la
+veille. Un TZ explicite rend les résultats reproductibles ; UTC ne reproduit pas le
+décalage positif parisien.
+E14.6. Sans resetHandlers, le handler temporaire 500 reste actif et peut faire
+échouer les tests suivants, selon l’ordre et les requêtes exécutées.
+
+Q14.1. MSW intercepte les vraies requêtes HTTP du code applicatif : URL, méthode,
+corps, parsing Zod, cache et composants restent intégrés. vi.mock de la fonction API
+ne testerait pas cette frontière HTTP.
+Q14.2. Rôles et labels représentent l’interface accessible et résistent aux
+changements de mise en page. Les classes CSS et testids testent surtout des détails
+internes.
+Q14.3. Un QueryClient neuf isole cache, retries et état entre les tests ; un résultat
+ancien ne peut pas masquer une requête manquante dans le test suivant.
+Q14.4. Format, schémas et parsing URL sont des tests unitaires. Les parcours catalogue,
+auth, admin et emprunts avec Router, Query et MSW sont des intégrations. Playwright
+pourrait couvrir le navigateur réel, les serveurs démarrés, la session, emprunt,
+retour, modale et rendu responsive.
+
+
+VALIDATION EFFECTUÉE
+
+- npm run typecheck : réussi.
+- npm run lint : réussi.
+- npm run test:run : réussi, 7 fichiers et 19 tests.
+- npm run build : réussi ; la page d’administration est un chunk séparé.
+- npm run check-db : 30 livres valides.
+- node scripts/check-db.ts db-corrompu.json : 3 livres refusés.
+- Vérification navigateur avec l’API réelle : catalogue, 30 livres, filtre SF écrit
+  dans l’URL (?genre=sf) et six résultats affichés.
