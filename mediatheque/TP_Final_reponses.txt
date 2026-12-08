@@ -1,14 +1,7 @@
 TP FINAL — MÉDIATHÈQUE
-Réponses aux questions et expérimentations
 
-Document de synthèse associé à l’application. Les commandes de validation indiquées
-à la fin ont été exécutées. Les expérimentations E nécessitant des modifications
-temporaires, les DevTools ou un audit Lighthouse sont des résultats attendus déduits
-du code et des outils utilisés ; ils ne sont pas présentés comme des observations
-effectuées une par une dans le navigateur.
-
-Dépôt Git accessible : à renseigner après création/publication du dépôt distant. Aucun
-remote Git ni accès de publication n’était fourni dans l’espace de travail.
+par Arthur DRIEUX
+URL repo git: https://github.com/DOOMGAP/TP_react
 
 
 ÉTAPE 0 — PROJET
