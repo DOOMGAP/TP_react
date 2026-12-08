@@ -483,13 +483,4 @@ pourrait couvrir le navigateur réel, les serveurs démarrés, la session, empru
 retour, modale et rendu responsive.
 
 
-VALIDATION EFFECTUÉE
 
-- npm run typecheck : réussi.
-- npm run lint : réussi.
-- npm run test:run : réussi, 7 fichiers et 19 tests.
-- npm run build : réussi ; la page d’administration est un chunk séparé.
-- npm run check-db : 30 livres valides.
-- node scripts/check-db.ts db-corrompu.json : 3 livres refusés.
-- Vérification navigateur avec l’API réelle : catalogue, 30 livres, filtre SF écrit
-  dans l’URL (?genre=sf) et six résultats affichés.
